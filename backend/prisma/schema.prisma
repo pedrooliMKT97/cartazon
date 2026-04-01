@@ -1,0 +1,197 @@
+// This is a Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  OPERATOR
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Plan {
+  id            String         @id @default(uuid())
+  name          String
+  maxStores     Int
+  maxTemplates  Int
+  price         Decimal
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  subscriptions Subscription[]
+}
+
+model Company {
+  id             String          @id @default(uuid())
+  name           String
+  document       String?         @unique
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  users          User[]
+  stores         Store[]
+  templates      Template[]
+  uploads        Upload[]
+  jobs           Job[]
+  subscriptions  Subscription[]
+  activityLogs   ActivityLog[]
+}
+
+model Subscription {
+  id        String   @id @default(uuid())
+  companyId String
+  planId    String
+  status    String   // ACTIVE, CANCELED, PAST_DUE
+  startDate DateTime @default(now())
+  endDate   DateTime?
+  company   Company  @relation(fields: [companyId], references: [id])
+  plan      Plan     @relation(fields: [planId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         Role          @default(OPERATOR)
+  companyId    String
+  company      Company       @relation(fields: [companyId], references: [id])
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  activityLogs ActivityLog[]
+
+  @@index([companyId])
+  @@index([email])
+}
+
+model Store {
+  id        String   @id @default(uuid())
+  name      String
+  address   String?
+  logoUrl   String?
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model Template {
+  id             String   @id @default(uuid())
+  name           String
+  bannerImageUrl String?
+  colors         Json     // { primary, secondary, text }
+  fontStyles     Json     // { family, size }
+  layoutGrid     String   // 1x1, 2x1, 2x2
+  logoPlacement  String   // TOP_LEFT, BOTTOM_RIGHT, etc
+  companyId      String
+  company        Company  @relation(fields: [companyId], references: [id])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model Upload {
+  id           String      @id @default(uuid())
+  filename     String
+  originalName String
+  mimeType     String
+  size         Int
+  url          String
+  companyId    String
+  company      Company     @relation(fields: [companyId], references: [id])
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  rows         UploadRow[]
+  jobs         Job[]
+
+  @@index([companyId])
+}
+
+model UploadRow {
+  id           String   @id @default(uuid())
+  uploadId     String
+  upload       Upload   @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+  productName  String
+  oldPrice     Decimal?
+  newPrice     Decimal
+  limit        String?
+  validUntil   DateTime?
+  barcode      String?
+  rawData      Json     // Original row data for debugging
+  isValid      Boolean  @default(true)
+  errors       Json?    // Validation errors
+  createdAt    DateTime @default(now())
+
+  @@index([uploadId])
+}
+
+model Job {
+  id             String           @id @default(uuid())
+  type           String           // EXCEL_PROCESSING, PDF_GENERATION
+  status         JobStatus        @default(PENDING)
+  progress       Int              @default(0)
+  result         Json?            // Store summary or error details
+  uploadId       String?
+  upload         Upload?          @relation(fields: [uploadId], references: [id])
+  templateId     String?
+  companyId      String
+  company        Company          @relation(fields: [companyId], references: [id])
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  generatedFiles GeneratedFile[]
+
+  @@index([companyId])
+  @@index([status])
+}
+
+model GeneratedFile {
+  id        String   @id @default(uuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  filename  String
+  url       String
+  size      Int
+  mimeType  String   @default("application/pdf")
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([jobId])
+  @@index([companyId])
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([companyId])
+  @@index([userId])
+}
